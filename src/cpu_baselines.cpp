@@ -190,10 +190,7 @@ void gaussianBlurCPU(unsigned char* input, unsigned char* output,
     
     delete[] kernel;
     
-    auto end = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<double, std::milli> elapsed = end - start;
-    std::cout << "[CPU Single-Thread] Gaussian Blur (" << kernel_size << "x" << kernel_size 
-              << ") time: " << elapsed.count() << " ms" << std::endl;
+    
 }
 
 void gaussianBlurCPU_OpenMP(unsigned char* input, unsigned char* output, 
@@ -243,13 +240,7 @@ void gaussianBlurCPU_OpenMP(unsigned char* input, unsigned char* output,
     
     delete[] kernel;
     
-    auto end = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<double, std::milli> elapsed = end - start;
     
-    int numThreads = omp_get_max_threads();
-    std::cout << "[CPU OpenMP " << numThreads << " threads] Gaussian Blur (" 
-              << kernel_size << "x" << kernel_size << ") time: " 
-              << elapsed.count() << " ms" << std::endl;
 }
 
 void sobelCPU(unsigned char* input, unsigned char* output, int width, int height) {
@@ -305,6 +296,74 @@ void sobelCPU_OpenMP(unsigned char* input, unsigned char* output, int width, int
             
             int magnitude = static_cast<int>(sqrt(sumX * sumX + sumY * sumY));
             output[y * width + x] = static_cast<unsigned char>(std::min(255, magnitude));
+        }
+    }
+}
+
+// ============= HISTOGRAM UTILITY =============
+
+void printHistogram(const unsigned char* data, int width, int height) {
+    int hist[256] = {0};
+    int size = width * height;
+    
+    // Build histogram
+    for (int i = 0; i < size; i++) {
+        hist[data[i]]++;
+    }
+    
+    // Print histogram
+    for (int i = 0; i < 256; i++) {
+        if (hist[i] > 0) {
+            std::cout << "Bin " << i << ": " << hist[i] << std::endl;
+        }
+    }
+}
+
+// ============= COMPATIBILITY ALIASES =============
+
+void gaussian_blur_cpu(unsigned char* input, unsigned char* output, 
+                       int width, int height, int kernel_size, float sigma) {
+    gaussianBlurCPU(input, output, width, height, kernel_size, sigma);
+}
+
+void histogram_equalization_cpu(const unsigned char* input, unsigned char* output,
+                                int width, int height) {
+    histogramEqualizationCPU(input, output, width, height);
+}
+
+void histogramEqualizationOpenMP(const unsigned char* input, unsigned char* output,
+                                 int width, int height) {
+    histogramEqualizationCPU_OpenMP(input, output, width, height);
+}
+
+// ============= PREFIX SUM =============
+
+void prefixSumCPU(const int* input, int* output, int size, bool exclusive) {
+    if (exclusive) {
+        output[0] = 0;
+        for (int i = 1; i < size; i++) {
+            output[i] = output[i-1] + input[i-1];
+        }
+    } else {
+        output[0] = input[0];
+        for (int i = 1; i < size; i++) {
+            output[i] = output[i-1] + input[i];
+        }
+    }
+}
+
+void prefixSumOpenMP(const int* input, int* output, int size, bool exclusive) {
+    if (exclusive) {
+        output[0] = 0;
+        #pragma omp parallel for
+        for (int i = 1; i < size; i++) {
+            output[i] = output[i-1] + input[i-1];
+        }
+    } else {
+        output[0] = input[0];
+        #pragma omp parallel for
+        for (int i = 1; i < size; i++) {
+            output[i] = output[i-1] + input[i];
         }
     }
 }
